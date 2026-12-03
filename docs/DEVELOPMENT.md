@@ -143,7 +143,7 @@ PMID --(idconv API)--> PMCID --(oa.fcgi)--> 下载链接(pdf/tgz) --(候选链)-
 - 引用格式：`CITERS = {name: (fn, prefix_template)}`，`fn(paper)->str`，
   prefix 如 `"[{n}] "`（IEEE/GB/T）、`"{n}. "`（Vancouver）。
 - 数据交换：`write_ris / write_bibtex / write_endnote_xml / write_medline`。
-- 表格：`cell_value(paper, field)` 统一取值 → CSV（utf-8-sig）/ XLSX（openpyxl，懒导入）。
+- 表格：`cell_value(paper, field)` 统一取值 → CSV（UTF-8 无 BOM + LF）/ XLSX（openpyxl，懒导入）。
 - 共用工具：`parse_author`（FAU/AU 拆解）、`initials_of`（名→缩写，连字符保留如 `S.-P.`）、
   `expand_pages`（MEDLINE 缩写页码展开 `568-74→568-574`）、`best_url`（ID→解析链接优先级）。
 

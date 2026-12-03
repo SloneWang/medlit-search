@@ -1,6 +1,6 @@
 # 使用文档 · medlit-search
 
-> 适用版本：v1.8 · 数据源：PubMed（NCBI E-utilities）；支持导入 RIS / BibTeX / MEDLINE
+> 适用版本：v1.9 · 数据源：PubMed（NCBI E-utilities）；支持导入 RIS / BibTeX / MEDLINE
 >
 > 用户使用流程与内部执行流程图见 [README.md](../README.md#用户使用流程)。
 
@@ -22,19 +22,24 @@
 **要求**：Python ≥ 3.10（3.13 已验证）。
 
 ```bash
-git clone -b v1.8 https://github.com/SloneWang/medlit-search.git
+git clone -b v1.9 https://github.com/SloneWang/medlit-search.git
 cd medlit-search
-pip install -r requirements.txt
+# 推荐：Skill 目录内虚拟环境
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt   # Windows: .venv\Scripts\pip
 ```
 
 | 依赖 | 必要性 | 说明 |
 |---|---|---|
 | Python 标准库 | 必需 | 解析、筛选、多数导出格式 |
-| `aiohttp` | 必需 | 全部 HTTP 调用（PubMed / MeSH / Unpaywall / PMC OA） |
-| `openpyxl` | 可选 | 仅 XLSX 导出需要 |
-| NCBI API key | 可选 | 免费申请，限速 3 → 10 req/s |
+| `aiohttp` | 必需 | 全部 HTTP（PubMed / MeSH / Unpaywall / PMC OA） |
+| `openpyxl` | 可选 | 仅 XLSX 导出 |
+| `playwright` + chromium | 可选（3B 国内平台） | `pip install playwright && playwright install chromium` |
+| `jupyter_client` + `ipykernel` | 可选（3B） | 常驻 IPython 小步驱动浏览器 |
+| NCBI API key | 可选 | 限速 3 → 10 req/s |
 
-**网络**：需要能访问 `eutils.ncbi.nlm.nih.gov`、`id.nlm.nih.gov`、`www.ncbi.nlm.nih.gov`、`ftp.ncbi.nlm.nih.gov`、`api.unpaywall.org`。
+**网络**：`eutils.ncbi.nlm.nih.gov`、`id.nlm.nih.gov`、`www.ncbi.nlm.nih.gov`、`ftp.ncbi.nlm.nih.gov`、`api.unpaywall.org`。  
+装 3B 依赖时大陆默认阿里云/npmmirror，用户指定代理以用户为准（详见 SKILL「网络与镜像」）。Agent 协议、交互确认、浏览器运行方式见 `SKILL.md`。
 
 ---
 
@@ -230,7 +235,7 @@ python scripts/export.py --input results.json --format <格式> --out <文件> \
 | | `ieee` | .txt | IEEE（[n] 编号，>6 作者 et al.） |
 | | `vancouver` | .txt | Vancouver/ICMJE（n. 编号，>6 作者 et al.） |
 | | `gbt7714` | .txt | GB/T 7714-2015（[n] 编号，[J] 文献标识，>3 作者 et al） |
-| 电子表格 | `csv` | .csv | UTF-8 BOM（Excel 直接打开不乱码） |
+| 电子表格 | `csv` | .csv | UTF-8 无 BOM + LF（规范输出；Excel 打开中文可能需「数据→从文本」或改用 xlsx） |
 | | `xlsx` | .xlsx | 需 openpyxl；ID/网址列自动超链接 |
 
 ### 3.2 电子表格字段（`--fields`）

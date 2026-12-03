@@ -1,5 +1,11 @@
-# medlit-search v1.8 — Python >= 3.10
+# medlit-search v1.9 — Python >= 3.10
 # 网络 IO（PubMed / Unpaywall / PMC OA）
 aiohttp>=3.9,<4
 # XLSX 导出（export.py --format xlsx）
 openpyxl>=3.1
+# 可选：国内平台 3B（主 Agent 预检；默认 chromium + IPython 常驻解释器）
+# playwright>=1.40
+# jupyter_client>=8
+# ipykernel>=6
+# 安装后还需：playwright install chromium
+# 大陆网络默认镜像见 SKILL.md「网络与镜像」；用户指定代理则以用户为准

@@ -1,13 +1,13 @@
 # medlit-search
 
-医学文献检索与筛选工作流 · Medical literature search & screening workflow（当前支持 PubMed；可生成知网/万方/维普检索式供手工检索）
+医学文献检索与筛选工作流 · Medical literature search & screening workflow（PubMed + 可选知网/万方/维普高级检索）
 
 一套**既可独立作为命令行工具、也可作为通用 Agent 技能**使用的医学文献工作流：
-从课题出发，完成 PICOS 分析 → 检索策略（PubMed + 中文平台，LLM 发散同义词并逐个说明原因）→ 纳入排除标准制定 → PubMed 检索（默认按发表日期降序）→ 多源合并去重 → 摘要初筛 → 全文复筛与证据地图 → 多格式导出的完整闭环。
+从课题出发，完成 PICOS 分析 → 检索策略（PubMed + 中文平台，LLM 发散同义词并逐个说明原因）→ 纳入排除标准制定 → PubMed 检索（默认按发表日期降序；国内平台可选自动检索）→ 多源合并去重 → 摘要初筛 → 全文复筛与证据地图 → 多格式导出的完整闭环。
 
 检索流程移植自作者的桌面文献检索工具 **SciSearch**（C#/F#），并对其中解析与 API 语义问题做了修正。
 
-**v1.8**：在 v1.7 跨 Agent 通用化基础上，增加每步 markdown→docx（用 Agent 自带文档能力）与课题级研究报告（md+docx，复筛后迭代优化）。不绑定任何单一 Agent 产品，可安装到 MiMo Desktop / MiMoCode、WorkBuddy、Claude Code 等支持 SKILL.md 的 Agent。
+**v1.9**：国内平台（知网/万方/维普）高级检索可选通道——**R0 交互式组件确认**优先；Skill/MCP 优先，否则两轮风险确认后由子 Agent 以 **IPython 常驻解释器 + Playwright chromium** 拟人操作（本 Skill 不附带爬虫代码）；结果按平台子目录落盘，汇总含多平台 `sources`。此前 v1.8 含每步 md→docx 与研究报告。
 
 ## 功能与亮点
 
@@ -26,11 +26,16 @@
 
 - **一步一停**：每步产物写完立即停止，等用户确认后才推进；
 - **执行隔离**：禁止读取历史记忆/项目记忆/用户偏好，参数与输出一律以当前对话和本 SKILL 为准；
-- **研究参数每次重新确认**：研究类型、时间范围、检索数量只依据本次题目与对话判断；
+- **R0 交互优先**：凡参数/选项不明确，**优先宿主交互式组件**（选项/表单/快捷回复）确认；仅 CLI 或无组件时用文本编号+预设 A/B/C/D；
+- **研究参数**：研究类型等结构参数第 1 步按需确认；**日期/篇数/语言非必要**——第 1 步不问，第 3 步 S3.A 交互确认，未给则不限；
 - **复筛必须读全文**：凡能获取到全文就必须通读正文再判定，仅全文确实不可得时才可仅基于摘要并显式标注；
 - **纳排标准先行**：第 2 步生成 `纳入排除标准.md`，第 4/5 步以此为依据；
 - **同义词发散留痕**：每个发散词注明类别与加入原因；
-- **默认最新在前**：`--sort pub_date` + 客户端降序双保险。
+- **默认最新在前**：`--sort pub_date` + 客户端降序双保险；
+- **文本编码**：写出的 md/txt/json/csv/log 一律 UTF-8 无 BOM + LF；
+- **每步 md→docx**、**研究报告**（第 5 步后生成，复筛/重跑后优化）。
+
+**3B 国内平台（可选）**：两轮风险确认 → 平台多选 / 逐平台登录 / 无头或有头 → 每平台一个子 Agent；解释器「宿主自带 → 探测过的 PATH → Skill 目录 `.venv`」；Playwright **chromium** 只 launch 一次、IPython 内核小步 execute；缺包装 `.venv`（大陆默认阿里云镜像，用户代理优先）。
 
 **脚本能力**：`pubmed.py` 检索/MeSH 校验 · `import.py` 多格式导入 · `merge.py` 多源去重 · `screen.py` 审查表 · `fulltext.py` 全文准备 · `export.py` 13 种导出 · `download.py` PMC OA 下载。
 
@@ -83,7 +88,7 @@
 <rect x="38" y="194" width="278" height="60" rx="8" fill="#ffffff" stroke="#d8e0ea" stroke-width="1.1"/>
 <g font-size="12.5" fill="#3f4b5c">
 <text x="54" y="220">写 01-PICOS分析/PICOS分析.md</text>
-<text x="54" y="238">强制确认：研究类型 / 时间范围 / 数量上限</text>
+<text x="54" y="238">结构参数第1步确认；日期/篇数/语言第3步交互确认，未给不限</text>
 </g>
 <rect x="38" y="282" width="278" height="32" rx="8" fill="#fff5e8" stroke="#e07b39" stroke-width="1.2"/>
 <circle cx="62" cy="298" r="9" fill="#e07b39"/>
@@ -248,22 +253,30 @@
 
 ## 安装
 
-**从 `v1.8` 稳定标签安装**（`main` 为开发分支）：
+**从 `v1.9` 稳定标签安装**（`main` 为开发分支）：
 
 ```bash
 # 通用：克隆到你的 Agent 技能目录
-git clone -b v1.8 https://github.com/SloneWang/medlit-search.git <skills目录>/medlit-search
+git clone -b v1.9 https://github.com/SloneWang/medlit-search.git <skills目录>/medlit-search
 
 # 常见 Agent 路径示例
 # MiMo Desktop / MiMoCode:  ~/.config/mimocode/skills/medlit-search
 # WorkBuddy:                ~/.workbuddy/skills/medlit-search
 ```
 
-安装依赖（Agent 识别 `requirements.txt` 后安装）：
+安装依赖（Agent 识别 `requirements.txt` 后安装；推荐装到 Skill 目录 `.venv`）：
 
 ```bash
-pip install -r requirements.txt   # aiohttp + openpyxl
+# 基础（PubMed 等）
+pip install -r requirements.txt          # aiohttp + openpyxl
+
+# 可选：国内平台 3B（主 Agent 预检；默认 chromium + IPython 常驻）
+pip install playwright jupyter_client ipykernel
+playwright install chromium
+# 缺依赖时更推荐：python -m venv .venv 后用 .venv 装入本目录
 ```
+
+网络：大陆默认阿里云/npmmirror 镜像；用户指定代理则以用户为准（见 SKILL「网络与镜像」）。
 
 ## 快速开始（命令行）
 
@@ -299,9 +312,9 @@ python scripts/export.py --input "04-初筛/初筛结果.json" --format gbt7714 
 
 ```
 medlit-search/
-├── SKILL.md                  # Agent 技能定义（六步逐步中断流程，v1.8）
+├── SKILL.md                  # Agent 技能定义（六步逐步中断流程，v1.9）
 ├── README.md                 # 本文件（含流程图）
-├── requirements.txt          # 依赖：aiohttp、openpyxl
+├── requirements.txt          # aiohttp、openpyxl（+ 可选 playwright/jupyter 注释）
 ├── scripts/
 │   ├── pubmed.py             # PubMed 检索 / 拉取 / MeSH 校验（aiohttp 异步）
 │   ├── import.py             # RIS/BibTeX/MEDLINE/CSV/XLSX/JSON 导入
@@ -325,24 +338,37 @@ medlit-search/
 ## 技术栈
 
 - Python ≥ 3.10
-- **`aiohttp`**：全部 HTTP 调用（PubMed E-utilities、MeSH lookup、Unpaywall、PMC OA）
+- **`aiohttp`**：全部 HTTP（PubMed / MeSH / Unpaywall / PMC OA）
 - **`openpyxl`**：XLSX 导出
-- 其余功能仅用 Python 标准库
-- 全部脚本含类型注解与中文 Google 风格 docstring
-- IO 密集路径为 `asyncio` 协程：`AsyncRateLimiter` 控请求起步节奏（无 key 3 req/s、有 key 10 req/s）、`Semaphore` 限在途并发
+- **可选 3B**：`playwright`（chromium）+ `jupyter_client`/`ipykernel`（常驻 IPython 小步驱动）
+- 其余标准库；类型注解 + 中文 docstring
+- IO：`asyncio`（`AsyncRateLimiter` 3/10 rps、`Semaphore` 限并发）
 
 ## 版本与标签
 
 | 版本 | 说明 |
 |---|---|
 | `main` | 开发分支 |
-| `v1.8` | **当前开发版**：每步 md→docx（Agent 自带能力）、研究报告 md+docx 与复筛迭代优化 |
-| `v1.7` | 跨 Agent 通用化、aiohttp 异步 HTTP、复筛强制读全文、提示词精简、版本统一；已锁定 |
-| `v1.6` | 强制参数确认、中文分步文件夹、`_revN` 修订、IO 协程化；已锁定 |
-| `v1.5` | 逐步中断六步工作流 + 多源合并去重；已锁定 |
+| `v1.9` | **当前开发版**：3B 国内平台可选、R0 交互确认、Playwright chromium + IPython 常驻、平台子目录与 `sources` |
+| `v1.8` | 每步 md→docx、研究报告 md+docx 与复筛迭代优化 |
+| `v1.7` | 跨 Agent 通用化、aiohttp、复筛强制读全文；已锁定 |
+| `v1.6` | 强制参数确认、中文分步文件夹、`_revN`、IO 协程化；已锁定 |
+| `v1.5` | 逐步中断六步 + 多源合并去重；已锁定 |
 | `v1.4` | 全量类型注解；已锁定 |
 
 ## 更新日志
+
+### v1.9（2026-12-03）
+
+- **国内平台检索（3B）**：知网/万方/维普可选；Skill/MCP 优先；否则两轮风险确认 → 平台多选 / 逐平台登录 / **无头|有头** → 每平台一个子 Agent；只粘贴第 2 步检索式；入口实时定位；顺带全文存 `03-检索结果/全文/<平台>/`。
+- **R0 交互优先**：不明确项一律交互式组件（跨宿主：MiMo/WorkBuddy/表单/快捷回复）；CLI 才文本预设 A–D；预设含「不使用预设，逐条确认」（仍组件逐题）。
+- **运行时**：宿主自带优先 → 探测过的 PATH（Windows 防 Store 桩，Store 已装可用）→ Skill 目录 `.venv`；缺包装 `.venv`；大陆默认阿里云镜像，用户代理优先。
+- **爬虫执行**：主 Agent 预检 playwright/chromium/jupyter（**只查不打开网页**）；子 Agent **IPython 常驻内核** + `async_playwright` **顶层 await**（jupyter_client 8.x 用 `connection_file`）；**chromium 只 launch 一次**、小步 execute、禁开篇大脚本；有头约半屏；**资源隔离**只清自己。
+- **第 2 步**：`mesh_strategy.md`「中文平台专业检索语法」，禁止臆造。
+- **编码**：文本产物 UTF-8 无 BOM + LF。
+- **可选参数**：日期/篇数/语言第 1 步不问，第 3 步交互确认，未给不限。
+- **产物**：平台子目录 + `国内平台汇总`（`sources` 可多值）。
+- 版本对齐 v1.9（2026-12-03）。
 
 ### v1.8（2026-11-19）
 

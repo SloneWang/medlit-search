@@ -23,7 +23,7 @@ import sys
 from typing import Any, TextIO
 
 # 版本标识（与 SKILL.md 保持一致）
-__version__: str = "1.8"
+__version__: str = "1.9"
 
 # 复用 export.py 的字段标签与取值逻辑
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -98,7 +98,7 @@ def _decision_text(paper: dict[str, Any]) -> dict[str, str]:
 
 
 def write_papers_csv(papers: list[dict[str, Any]], out: str, include_decision: bool = False) -> None:
-    """导出统一 paper 列表到 CSV（utf-8-sig）。
+    """导出统一 paper 列表到 CSV（UTF-8 无 BOM + LF）。
 
     参数:
         papers: 论文列表。
@@ -113,8 +113,8 @@ def write_papers_csv(papers: list[dict[str, Any]], out: str, include_decision: b
         fields.extend(_EXTRA_FIELDS)
 
     f: TextIO
-    with open(out, "w", encoding="utf-8-sig", newline="") as f:
-        w: Any = csv.writer(f)
+    with open(out, "w", encoding="utf-8", newline="") as f:
+        w: Any = csv.writer(f, lineterminator="\n")
         header: list[str] = [FIELD_LABELS.get(f, f) for f in fields]
         w.writerow(header)
         p: dict[str, Any]

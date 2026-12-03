@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-merge.py — 多来源文献汇总 + 去重（medlit-search v1.8）
+merge.py — 多来源文献汇总 + 去重（medlit-search v1.9）
 
 把任意多个来源合并成一个统一池：
   - PubMed 检索结果（pubmed.py 产出的统一 JSON）
@@ -33,7 +33,7 @@ import time
 from typing import Any
 
 # 版本标识（与 SKILL.md 保持一致）
-__version__: str = "1.8"
+__version__: str = "1.9"
 
 # "import" 是 Python 关键字，不能用普通 import 语句，动态加载同目录的 import.py
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,6 +56,11 @@ _DOI_PREFIX_RE: re.Pattern[str] = re.compile(r"^(?:https?://(?:dx\.)?doi\.org/|d
 _NON_ALNUM_RE: re.Pattern[str] = re.compile(r"[^\w\u4e00-\u9fff]")
 # 从日期串中提取 4 位年份（19xx / 20xx / 21xx）
 _YEAR_RE: re.Pattern[str] = re.compile(r"(?:19|20|21)\d{2}")
+
+# 平台子目录名：位于这些目录下的输入文件，sources 记为平台名（而非文件名）
+_PLATFORM_DIR_NAMES: frozenset[str] = frozenset(
+    {"知网", "万方", "维普", "CNKI", "cnki", "Wanfang", "wanfang", "VIP", "vip", "CQVIP", "cqvip"}
+)
 
 
 # ---------------------------------------------------------------------------
@@ -384,15 +389,15 @@ _CSV_HEADER: list[str] = ["序号", "PMID", "题目", "作者", "期刊", "发�
 
 
 def write_csv(papers: list[Paper], path: str) -> None:
-    """把文献池导出为 Excel 可直接打开的 CSV（utf-8-sig）。
+    """把文献池导出为 Excel 可直接打开的 CSV（UTF-8 无 BOM + LF）。
 
     参数:
         papers: 待导出的 Paper 列表。
         path: 输出 CSV 路径。
     """
     fh: Any
-    with open(path, "w", encoding="utf-8-sig", newline="") as fh:
-        writer: Any = csv.writer(fh)
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        writer: Any = csv.writer(fh, lineterminator="\n")
         writer.writerow(_CSV_HEADER)
         idx: int = 0
         p: Paper
@@ -421,7 +426,7 @@ def write_json(result: dict[str, Any], path: str) -> None:
         path: 输出路径。
     """
     fh: Any
-    with open(path, "w", encoding="utf-8") as fh:
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(result, fh, ensure_ascii=False, indent=2)
 
 
@@ -446,7 +451,7 @@ def main(argv: list[str] | None = None) -> int:
         help="强制指定输入格式，默认 auto 逐个文件自动识别",
     )
     ap.add_argument("--out", required=True, help="输出池 JSON 路径")
-    ap.add_argument("--csv", dest="csv_out", default="", help="可选：同时导出 CSV（utf-8-sig，Excel 可直接打开）")
+    ap.add_argument("--csv", dest="csv_out", default="", help="可选：同时导出 CSV（UTF-8 无 BOM + LF）")
     ap.add_argument("--dedupe-log", dest="dedupe_log", default="", help="可选：去重日志文本路径")
     args: argparse.Namespace = ap.parse_args(argv)
 
@@ -460,14 +465,16 @@ def main(argv: list[str] | None = None) -> int:
     path: str
     for path in files:
         loaded: list[Paper] = load_file(path, str(args.format))
-        base: str = os.path.basename(path)
+        # 平台子目录（如 03-检索结果/知网/xx.csv）→ sources 记平台名，便于多来源追溯
+        parent: str = os.path.basename(os.path.dirname(os.path.abspath(path)))
+        label: str = parent if parent in _PLATFORM_DIR_NAMES else os.path.basename(path)
         p: Paper
         for p in loaded:
-            p["sources"] = [base]
+            p["sources"] = [label]
             papers.append(p)
-        if base not in sources_used:
-            sources_used.append(base)
-        print(f"[merge] 读入 {base}：{len(loaded)} 篇", file=sys.stderr)
+        if label not in sources_used:
+            sources_used.append(label)
+        print(f"[merge] 读入 {label}（{os.path.basename(path)}）：{len(loaded)} 篇", file=sys.stderr)
 
     total: int = len(papers)
     deduped: list[Paper]
@@ -493,7 +500,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.dedupe_log:
         line: str
-        with open(str(args.dedupe_log), "w", encoding="utf-8") as fh:
+        with open(str(args.dedupe_log), "w", encoding="utf-8", newline="\n") as fh:
             for line in log:
                 fh.write(line + "\n")
         print(f"[out] 已写入 {args.dedupe_log}", file=sys.stderr)

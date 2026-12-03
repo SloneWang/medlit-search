@@ -25,7 +25,7 @@ import sys
 from typing import Any, Callable
 
 # 版本标识（与 SKILL.md 保持一致）
-__version__: str = "1.8"
+__version__: str = "1.9"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from export import FIELD_LABELS, best_url, cell_value  # type: ignore
@@ -244,7 +244,7 @@ def main_screen(argv: list[str]) -> int:
         "papers": screened,
     }
 
-    with open(args.out, "w", encoding="utf-8") as f:
+    with open(args.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
 
     # 默认生成同名 CSV 审查表，便于人工复核
@@ -285,7 +285,7 @@ def _decision_text(paper: dict[str, Any]) -> dict[str, str]:
 
 
 def _write_screening_csv(papers: list[dict[str, Any]], out: str) -> None:
-    """把筛选结果写出为 utf-8-sig 编码的 CSV 审查表（Excel 可直接打开）。
+    """把筛选结果写出为 UTF-8 无 BOM + LF 的 CSV 审查表。
 
     参数:
         papers: 已带 decision 字段的文献列表。
@@ -294,8 +294,8 @@ def _write_screening_csv(papers: list[dict[str, Any]], out: str) -> None:
     返回:
         None。
     """
-    with open(out, "w", encoding="utf-8-sig", newline="") as f:
-        w: Any = csv.writer(f)
+    with open(out, "w", encoding="utf-8", newline="") as f:
+        w: Any = csv.writer(f, lineterminator="\n")
         header: list[str] = [FIELD_LABELS.get(f, f) for f in _CSV_FIELDS + _EXTRA_FIELDS]
         w.writerow(header)
         for p in papers:
@@ -306,7 +306,7 @@ def _write_screening_csv(papers: list[dict[str, Any]], out: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# prepare / apply：可人工复核的审查表（medlit-search v1.8）
+# prepare / apply：可人工复核的审查表（medlit-search v1.9）
 #
 #   prepare  生成"决策/理由"留空的 CSV，交给人或 LLM 逐篇填
 #   apply    把填好的 CSV 回填成 paper["decision"]，产出带 decision 的 JSON
@@ -359,8 +359,8 @@ def write_review_table(papers: list[dict[str, Any]], out: str, round_no: int) ->
     label: str = round_label(round_no)
     header: list[str] = ["序号", "PMID", "题目", "作者", "期刊", "发表日期", "文献类型", "关键词", "摘要", "DOI", "网址",
                          f"{label}决策", f"{label}理由"]
-    with open(out, "w", encoding="utf-8-sig", newline="") as f:
-        w: Any = csv.writer(f)
+    with open(out, "w", encoding="utf-8", newline="") as f:
+        w: Any = csv.writer(f, lineterminator="\n")
         w.writerow(header)
         i: int
         p: dict[str, Any]
@@ -605,7 +605,7 @@ def main_apply(argv: list[str]) -> int:
         "counts": counts,
         "papers": papers,
     }
-    with open(args.out, "w", encoding="utf-8") as f:
+    with open(args.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
 
     print(f"[screen] apply: round{args.round} include={counts['include']}, exclude={counts['exclude']}, "

@@ -24,7 +24,7 @@ import sys
 from typing import Any, Callable
 
 # 版本标识（与 SKILL.md 保持一致）
-__version__: str = "1.8"
+__version__: str = "1.9"
 from xml.sax.saxutils import escape as xml_escape
 
 # ---------------------------------------------------------------------------
@@ -529,7 +529,7 @@ def write_citations(papers: list[dict[str, Any]], fmt: str, out: str) -> None:
     for i, p in enumerate(papers, 1):
         lines.append(prefix.format(n=i) + fn(p))
     text: str = "\n\n".join(lines) + "\n"
-    with open(out, "w", encoding="utf-8") as f:
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
 
 
@@ -590,7 +590,7 @@ def write_ris(papers: list[dict[str, Any]], out: str) -> None:
             lines.append(f"UR  - {p['url']}")
         lines.append("ER  - ")
         blocks.append("\n".join(lines))
-    with open(out, "w", encoding="utf-8") as f:
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n\n".join(blocks) + "\n")
 
 
@@ -657,7 +657,7 @@ def write_bibtex(papers: list[dict[str, Any]], out: str) -> None:
             fields.append(("url", p["url"]))
         body: str = ",\n".join(f"  {k} = {{{v}}}" for k, v in fields)
         entries.append(f"@article{{{key},\n{body}\n}}")
-    with open(out, "w", encoding="utf-8") as f:
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n\n".join(entries) + "\n")
 
 
@@ -732,7 +732,7 @@ def write_endnote_xml(papers: list[dict[str, Any]], out: str) -> None:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
         "<xml>\n<records>\n" + "\n".join(recs) + "\n</records>\n</xml>\n"
     )
-    with open(out, "w", encoding="utf-8") as f:
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(doc)
 
 
@@ -783,7 +783,7 @@ def write_medline(papers: list[dict[str, Any]], out: str) -> None:
         if p.get("doi"):
             lines.append(f"LID - {p['doi']} [doi]")
         blocks.append("\n".join(lines))
-    with open(out, "w", encoding="utf-8") as f:
+    with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n\n".join(blocks) + "\n")
 
 
@@ -813,7 +813,7 @@ def cell_value(p: dict[str, Any], field: str) -> str:
 
 
 def write_csv_file(papers: list[dict[str, Any]], fields: list[str], out: str) -> None:
-    """导出 CSV（utf-8-sig，Excel 直接打开不乱码）。
+    """导出 CSV（UTF-8 无 BOM + LF）。
 
     参数:
         papers: 论文列表。
@@ -823,8 +823,8 @@ def write_csv_file(papers: list[dict[str, Any]], fields: list[str], out: str) ->
     返回:
         无。
     """
-    with open(out, "w", encoding="utf-8-sig", newline="") as f:
-        w: Any = csv.writer(f)
+    with open(out, "w", encoding="utf-8", newline="") as f:
+        w: Any = csv.writer(f, lineterminator="\n")
         w.writerow([FIELD_LABELS[f] for f in fields])
         p: dict[str, Any]
         for p in papers:

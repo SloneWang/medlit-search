@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-fulltext.py — 复筛全文准备器（v1.8）
+fulltext.py — 复筛全文准备器（v1.9）
 
 用途：为"全文层面复筛"把全文文件凑齐，再由 LLM 直接读文件判定。
   1. 优先索引用户自己提供的 PDF/DOCX/TXT/...（按 DOI > PMID > PMC > 标题 匹配）
   2. 仍未匹配且有 DOI 的，走合法 OA 渠道 Unpaywall 尝试补全
-  3. 产出 manifest CSV（utf-8-sig，Excel 友好），标出每篇"是否可判全文"
+  3. 产出 manifest CSV（UTF-8 无 BOM + LF），标出每篇"是否可判全文"
 
 产物不替代 download.py（后者走 PMC OA Subset / oa.fcgi）；
 本脚本的 Unpaywall 分支对应 SKILL.md 里记录的"PMC oa.fcgi 404 时的回退方案"，
@@ -18,7 +18,7 @@ CLI:
                      [--outdir papers/] [--email <邮箱>] [--no-download]
                      --out fulltext_manifest.csv
 
-IO 模型（v1.8 aiohttp 原生协程）：需要走网络补全的文献各为一个 asyncio.Task，
+IO 模型（v1.9 aiohttp 原生协程）：需要走网络补全的文献各为一个 asyncio.Task，
 asyncio.Semaphore 限制在途下载数（_MAX_OA_CONCURRENCY=2），任务起步按
 _PACE_INTERVAL=0.6s 节流；Unpaywall 请求与下载全部走 aiohttp.ClientSession。
 manifest 行仍按文献池原顺序汇总。依赖：aiohttp、Python 标准库。
@@ -47,7 +47,7 @@ except Exception:  # noqa: BLE001
     _dl = None  # type: ignore
 
 # 版本标识（与 SKILL.md 保持一致）
-__version__: str = "1.8"
+__version__: str = "1.9"
 
 # 文献字典的类型别名
 Paper = dict[str, Any]
@@ -451,8 +451,8 @@ def write_manifest(rows: list[dict[str, str]], out: str) -> None:
     返回:
         None。
     """
-    with open(out, "w", encoding="utf-8-sig", newline="") as f:
-        w: Any = csv.DictWriter(f, fieldnames=MANIFEST_HEADER)
+    with open(out, "w", encoding="utf-8", newline="") as f:
+        w: Any = csv.DictWriter(f, fieldnames=MANIFEST_HEADER, lineterminator="\n")
         w.writeheader()
         row: dict[str, str]
         for row in rows:
