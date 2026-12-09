@@ -67,7 +67,7 @@ from typing import Any
 import aiohttp
 
 # 版本标识（与 SKILL.md 保持一致）
-__version__: str = "1.9"
+__version__: str = "1.10"
 
 # NCBI E-utilities 各工具的统一入口前缀
 EUTILS: str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"

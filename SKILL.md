@@ -3,9 +3,9 @@ name: medlit-search
 description: 医学文献检索与筛选工作流（逐步执行、每步停止等待用户确认，并将各步 markdown 导出为 docx，全部完成后生成医学研究报告）。当用户需要检索医学文献（PubMed 或知网/万方/维普高级检索）、做课题的 PICOS 分析、生成 MeSH 检索策略与中文平台检索式、制定纳入排除标准、按题目摘要初筛、按全文复筛并出证据地图、多来源文献合并去重、下载开放获取原文、导出研究报告 docx，或将文献列表导出为 RIS/BibTeX/EndNote XML/PubMed 格式、APA/Harvard/MLA/Chicago/IEEE/Vancouver/GB/T 7714 引用格式、CSV/XLSX 表格时使用。触发词：文献检索、PubMed、知网、万方、维普、PICOS、MeSH、系统综述、Meta 分析、纳排标准、纳入排除标准、文献筛选、初筛、复筛、证据地图、研究报告、导出参考文献。
 ---
 
-# medlit-search v1.9 — 医学文献检索与筛选工作流
+# medlit-search v1.10 — 医学文献检索与筛选工作流
 
-PubMed（esearch → efetch → 解析，3/s，有 key 10/s）+ 可选知网/万方/维普 + 多源去重 + 摘要初筛 + 全文复筛与证据地图 + 各步 md→docx + 研究报告。
+PubMed（esearch → efetch → 解析，3/s，有 key 10/s）+ 可选知网/万方/维普（串行、系统 Edge/Chrome 有头、EndNote 导出）+ 多源去重 + 摘要初筛 + 全文复筛与证据地图 + 各步 md→docx + 研究报告。
 
 ## 依赖与安装
 
@@ -14,108 +14,89 @@ PubMed（esearch → efetch → 解析，3/s，有 key 10/s）+ 可选知网/万
 | Python ≥ 3.10 | 必需 | — |
 | `aiohttp` | 必需 | `pip install aiohttp` |
 | `openpyxl` | 可选（XLSX） | `pip install openpyxl` |
-| `playwright`（含 chromium） | 国内平台 3B | 装入 **Skill 目录 `.venv`**：`pip install playwright` + `playwright install chromium` |
-| `jupyter_client` + `ipykernel` | 3B 常驻解释器 | 同上 venv：`pip install jupyter_client ipykernel` |
+| `playwright` | 国内平台 3B | 装入 **Skill 目录 `.venv`**：`pip install playwright`（**不** `playwright install` 浏览器） |
+| `jupyter_client` + `ipykernel` | 3B 常驻解释器 | 同上 venv |
+| 系统 **Edge 或 Chrome 稳定版** | 3B 必需 | 操作系统已装正式版（见下预检） |
 | NCBI API key | 可选 | `NCBI_API_KEY`，3→10 req/s |
 
 清单：`requirements.txt`。网络需 NCBI / NLM MeSH / Unpaywall / ftp.ncbi.nlm.nih.gov。
 
 ```bash
-git clone -b v1.9 https://github.com/SloneWang/medlit-search.git <skills目录>/medlit-search
+git clone -b v1.10 https://github.com/SloneWang/medlit-search.git <skills目录>/medlit-search
 # MiMo/MiMoCode ~/.config/mimocode/skills/ · WorkBuddy ~/.workbuddy/skills/ · 其它按宿主约定
 # 也可任意目录直接 python scripts/...
 ```
 
-### 网络与镜像（安装包 / 浏览器时）
+### 网络与镜像（安装包时）
 
-- **用户已指定**代理、VPN、镜像或其它网络要求 → **一律遵循用户指令**，覆盖下面默认。  
-- **未指定且判断用户在中国大陆**（对话/系统/项目上下文）→ 安装走**阿里云镜像**（默认）：  
-  - PyPI：`pip install -i https://mirrors.aliyun.com/pypi/simple/ ...`  
-  - npm（若用 Node 版 Playwright）：`npm config set registry https://registry.npmmirror.com`  
-  - Playwright 浏览器下载：`PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright` 再 `playwright install chromium`  
-- 用户在境外或明确要求官方源 → 用官方源。  
-- 禁止在用户已给代理时仍强行改镜像。
+- **用户已指定**代理、VPN、镜像或其它网络要求 → **一律遵循用户指令**。  
+- **未指定且判断用户在中国大陆** → pip 用**阿里云镜像**：`pip install -i https://mirrors.aliyun.com/pypi/simple/ ...`  
+- npm（若用）：`https://registry.npmmirror.com`。境外或明确要官方源 → 官方源。  
+- **浏览器不再经 Playwright 下载**，无需 `PLAYWRIGHT_DOWNLOAD_HOST`。
 
-### 运行时、虚拟环境与浏览器（执行脚本 / 爬虫前必读）
+### 运行时、虚拟环境与浏览器（3B 前必读）
 
-**环境由主 Agent 统一管理**（选定解释器、创建/使用 venv、预检结论）；子 Agent **只消费**，不各自乱装、不改全局、**收尾只清自己的资源**。
+**环境由主 Agent 统一管理**；本版 3B **无子 Agent**，全部由主 Agent 串行执行。
 
 **解释器选择（写死顺序）：**
 
-1. **优先宿主自带** Python / Node（宿主文档声明的 bundled runtime、`MIMO_PYTHON` 类**显式路径**变量等）。  
-2. **宿主未提供，或当前就在命令行/CLI 环境运行** → **允许使用 `PATH` 中的** `python` / `node`：  
-   - **Linux / macOS**：一般可直接用，风险低；  
-   - **Windows**：**允许探测**——`python --version` / `python -c "import sys; print(sys.executable)"` 确认真解释器：  
-     - 若是 **Microsoft Store 别名/安装链接**（未从 Store 安装时常见，输出商店提示页或非真实路径）→ **不要用它**；  
-     - **已从 Store 安装**的 Python 则**可正常使用**；  
-     - 探测失败/仍是桩 → 转第 3 步。  
-3. PATH 也不可用 → **在本 Skill 安装目录建虚拟环境**（见下）并用该 venv（创建 venv 本身仍需一个真解释器：宿主自带或探测通过的 PATH）。  
-4. 都不可用 → 报错并 R0 提示用户，**禁止**静默把 Store 别名桩当真 Python 用。
+1. **优先宿主自带** Python / Node（bundled runtime、`MIMO_PYTHON` 类显式路径）。  
+2. 宿主未提供，或 CLI 环境 → **允许 PATH** 中的 `python`/`node`：  
+   - Linux/macOS 一般可用；  
+   - Windows **允许探测**（`sys.executable`）：Store 别名桩且未从 Store 安装 → 不用；已从 Store 安装 → 可用。  
+3. PATH 不可用 → **Skill 目录 `.venv`**（创建仍需真解释器）。  
+4. 都不行 → R0 提示；禁止把 Store 桩当真 Python。
 
-**缺依赖时：Skill 目录内虚拟环境（推荐默认）**
+**缺依赖：Skill 目录 `.venv`**
 
 ```text
-<skills目录>/medlit-search/.venv/          ← 只属于本 Skill
-  Scripts/python.exe  (Windows) 或 bin/python (Unix)
+<skills目录>/medlit-search/.venv/
+  Scripts/python.exe (Windows) / bin/python (Unix)
 ```
 
-- 创建：选定的真 Python → `python -m venv .venv`  
-- 安装：` .venv\Scripts\python -m pip install -r requirements.txt`（+ `playwright install chromium`、`jupyter_client` `ipykernel`）  
-- 大陆网络时 pip/playwright 按「网络与镜像」；装进 **.venv**，不污染宿主/系统。  
-- 已有可用宿主自带解释且依赖齐全 → 可不建 venv，但结论要写进预检。
+`python -m venv .venv` → `.venv` 内 `pip install -r requirements.txt`（+ playwright、jupyter_client、ipykernel）。大陆按镜像规则。宿主解释器已齐则可不建 venv，结论写入预检。
 
-**Playwright 预检（3B 开爬前 · 主 Agent · 只探测、不开网页）：**
+**3B 浏览器预检（主 Agent · 只探测、不开网页）：**
 
-按选定解释器检查并记录，**禁止** `goto` 任何站点做「连通性测试」（bing 等仅属内部开发冒烟，**不进入产品流程**）：
+1. `import playwright`、`import jupyter_client, ipykernel`；  
+2. **探测系统稳定版浏览器（优先 Edge，其次 Chrome；Windows / Linux / macOS 同序）**：  
+   - Windows：注册表或常见路径找 `msedge.exe` → `chrome.exe`（**仅稳定版**）  
+   - macOS：`/Applications/Microsoft Edge.app` → `/Applications/Google Chrome.app`  
+   - Linux：`microsoft-edge` / `microsoft-edge-stable` → `google-chrome` / `google-chrome-stable`  
+3. **禁止使用**：Playwright 自带 chromium（含测试版）、firefox、webkit、Edge/Chrome 的 beta/canary/dev 通道；  
+4. 启动：`launch(channel="msedge")`，失败再 `channel="chrome"`，**`headless=False` 固定**；  
+5. 缺稳定版 → R0 提示安装正式版，停在 3B 前（PubMed 不受影响）。
 
-1. `import playwright`；  
-2. `import jupyter_client, ipykernel`；  
-3. chromium 浏览器是否已安装（`playwright install --dry-run chromium` 或缓存目录存在性）——**不 launch、不打开页面**；  
-4. 默认浏览器 = **Playwright 自带 chromium**（不用系统 Chrome/Edge/宿主浏览器）；  
-5. 缺 → 在 **Skill 目录 .venv**（或已定解释器）内安装并复检；仍失败 → R0 告知，停在 3B 前（PubMed 不受影响）。
+预检结论（解释器/venv、playwright 版本、**实际浏览器通道 msedge|chrome 及路径**、jupyter、镜像）写入本轮执行说明。
 
-预检结论（解释器绝对路径 / venv 路径、playwright 版本、chromium 是否已装、jupyter 可用、镜像/代理）写入子 Agent prompt。
+**常驻 IPython 驱动（主 Agent 自用 · 实测要点）：**
 
-**推荐运行方式（常驻 IPython 内核 · 实测要点）：**
-
-子 Agent **不要**写大脚本、**不要**反复 launch 浏览器：
-
-1. 启动一次 IPython 内核（常驻解释器，跨 cell 共享变量）。**jupyter_client 8.x**：`KernelManager` **没有** `connection_info` 属性；用  
-   `km = KernelManager(kernel_name="python3"); km.start_kernel()` →  
-   `BlockingKernelClient(connection_file=km.connection_file)`，再 `start_channels()` / `wait_for_ready()`。  
-2. 内核内 **import 正确写法**：`from playwright.async_api import async_playwright`（模块名是 `async_api`，入口对象是 **`async_playwright`**）。  
-3. IPython **已有事件循环**：单元格内用**顶层 `await`**（`await async_playwright().start()`），**禁止 `asyncio.run(...)`**（会嵌套/冲突）；也**禁止 Sync API**（报 “Sync API inside the asyncio loop”）。  
-4. **第一段只 launch 一次** chromium，保存 `_browser` / `_page`；之后每段 `execute` 小片段（goto/读 DOM/填表/翻页/导出），**复用同一 `_page`**。  
-5. 收尾：`await _browser.close()` / `await _pw.stop()` → 关 channels → `km.shutdown_kernel(now=True)`。
+1. `KernelManager(kernel_name="python3"); km.start_kernel()` → **`BlockingKernelClient(connection_file=km.connection_file)`**（8.x 无 `connection_info`）→ `start_channels()` / `wait_for_ready()`。  
+2. `from playwright.async_api import async_playwright`；**顶层 `await`**；**禁 `asyncio.run`**、**禁 Sync API**。  
+3. **第一段才 launch 一次**（channel=系统 Edge/Chrome，headed）；之后 `execute` 小片段复用同一 browser/page。  
+4. 收尾：close browser → `km.shutdown_kernel(now=True)`。  
+5. **不落盘爬虫脚本**；**禁止** goto 平台官网做连通性测试（bing 等仅内部冒烟，不进产品流程）。
 
 ```python
-# cell1（仅一次；顶层 await，勿 asyncio.run）
+# cell1（仅一次）
 from playwright.async_api import async_playwright
 _pw = await async_playwright().start()
-_browser = await _pw.chromium.launch(headless=True)
+_browser = await _pw.chromium.launch(channel="msedge", headless=False)  # 失败则 channel="chrome"
 _page = await _browser.new_page(viewport={"width": 640, "height": 360})
-# cell2+
-await _page.goto("https://example.org", wait_until="domcontentloaded")
+# 注意：launch 后停在空白页，不要 goto 官网 —— 先走登录协议
 ```
 
-驱动：经 `BlockingKernelClient.execute()` 逐段送码读 iopub 输出；**不落盘爬虫脚本**。
+**PowerShell 写临时文件**：`[System.Text.UTF8Encoding]::new($false)`（无 BOM）。
 
-**PowerShell 写临时文件：** 一律 ` [System.Text.UTF8Encoding]::new($false)`（**无 BOM**），避免脚本/数据文件带 BOM 导致解析失败。
+**生命周期**：整轮 3B 一个内核 + 一个浏览器实例；收尾只关自己的 kernel/browser；禁止按名盲杀进程。
 
-**内核/浏览器生命周期与隔离（防误杀其它子 Agent）：**
+**3B 浏览器行为摘要：**
 
-- 每个子 Agent：**独立 KernelManager + 独立 connection_file + 独立 chromium 用户数据目录**。  
-- **禁止**按进程名盲杀 `python` / `playwright` / `chromium`（会杀掉其它子 Agent）。  
-- 收尾只操作**自己记录的** PID / kernel id：先 `shutdown_kernel`（自己的 connection_file），再关**自己的** browser；可用本子 Agent 工作目录下的 **`kernel_shutdown.flag`** 标记「我已收尾」，禁止清理无此 flag 或他人 flag 的进程。  
-- 主 Agent spawn 时为每个子 Agent 分配唯一 `kernel_id` / 临时目录，写进各自 prompt。
-
-**国内平台爬虫浏览器：**
-
-- **Playwright + chromium**，宿主进程外；不用宿主自带浏览器。  
-- **每子 Agent 自己的 IPython 内核 + 自己的浏览器进程**。  
-- **整轮只 launch 一次**；禁止反复开浏览器探测；崩溃才允许再启一次并汇报。  
-- **有头窗口**：宽高 = 显示器一半（取不到约 `1280×720`）；无头用同比例 viewport。  
-- 默认 **headless**；实时观看或登录/验证码 → 主 Agent 先提示 → 再 headed；结束只清自己。
+- 系统 **Edge 优先 / Chrome 其次** 稳定版；**仅是有头**；**必须登录**。  
+- **禁止自动打开平台官网**；聊天输出超链接由用户手动打开并登录。  
+- **整轮只 launch 一次**；串行处理各平台，复用同一实例。  
+- 有头窗口 ≈ 显示器一半（取不到约 `1280×720`）。  
+- 验证码/滑块等 → **弹询问框等用户完成**（同登录协议）。
 
 ---
 
@@ -134,7 +115,7 @@ await _page.goto("https://example.org", wait_until="domcontentloaded")
 
 组件形态兼容（不绑产品）：MiMo `question` 类、WorkBuddy 确认卡/选项、插件表单、可点按钮/快捷回复、分步向导等——**用环境里真实存在的那一种**。
 
-适用范围（不完全列举）：第 1 步结构参数、第 3 步检索参数与平台开关/风险/登录/无头有头、第 5 步复筛要求若未给、研究报告是否立即生成、任何「歧义就问」的路由判断。  
+适用范围（不完全列举）：第 1 步结构参数、第 3 步检索参数与平台开关/风险/平台顺序/登录与验证码确认、第 5 步复筛要求若未给、研究报告是否立即生成、任何「歧义就问」的路由判断。  
 **步内交互答完必须在同一步做完再 ⛔；交互等待 ≠ 终止。**
 
 ### R1 一步一停
@@ -192,7 +173,7 @@ await _page.goto("https://example.org", wait_until="domcontentloaded")
 ```
 01-PICOS分析/     PICOS分析.md/.docx
 02-检索策略/      检索策略.md/.docx · PubMed检索式.txt · 纳入排除标准.md/.docx
-03-检索结果/      检索结果.json/.csv · 知网|万方|维普/ · 全文/<平台>/ · 国内平台汇总.json
+03-检索结果/      检索结果.json/.csv · 知网|万方|维普/（*_export + *.json）· 国内平台汇总.json
 04-初筛/          文献池.* · 去重日志.log · 初筛审查表.csv · 初筛结果.* · 初筛报告.md/.docx
 05-复筛/          全文清单.csv · 复筛审查表.csv · 复筛结果.* · 复筛报告.md/.docx · 全文/
 研究报告/         研究报告.md/.docx（及 _revN）
@@ -244,7 +225,7 @@ await _page.goto("https://example.org", wait_until="domcontentloaded")
 用户说「确认检索式，开始检索」后：
 
 1. **S3.A**：待定项全部 **R0 交互确认**（组件优先）→ 拿到答案；  
-2. **S3.B**：主 Agent 跑 PubMed；若开国内平台 → 风险与选项确认后 **子 Agent** 分平台跑。
+2. **S3.B**：主 Agent 跑 PubMed；若开国内平台 → 风险与顺序确认后 **主 Agent 串行**逐平台做（无子 Agent）。
 
 禁止：无可点选项就结束；因可选参数未定拒绝检索；写「终止」。
 
@@ -257,7 +238,7 @@ await _page.goto("https://example.org", wait_until="domcontentloaded")
 #### 一键预设（固定四项，组件与文本都要有）
 
 1. `都不限，关闭国内平台` → 直接 S3.B 跑 PubMed  
-2. `都不限，开启国内平台` → 进 3B（两轮风险 → 平台/登录/无头有头）  
+2. `都不限，开启国内平台` → 进 3B（两轮风险 → 平台顺序 → 登录/EndNote 导出）  
 3. `自定义参数` → 只改日期/篇数/语言等，平台开关再单独确认  
 4. **`不使用预设，逐条确认`** → 见下（**仍用组件逐题**，不是文本长文）
 
@@ -284,13 +265,13 @@ await _page.goto("https://example.org", wait_until="domcontentloaded")
 
 ---
 
-### S3.B 执行分工
+### S3.B 执行分工（v1.10：主 Agent 串行，无子 Agent）
 
 | 任务 | 谁 |
 |---|---|
-| PubMed search + CSV | **主 Agent 亲自跑** |
-| 国内平台（开启后） | **每平台一个子 Agent**；主 Agent 负责风险、平台/登录/无头有头收集、汇总 |
-| 并发 | PubMed 可与 3B 并行；主 Agent 不占子 Agent 浏览器 |
+| PubMed search + CSV | **主 Agent** |
+| 国内平台（开启后） | **主 Agent 按用户所选顺序一个一个做**；同一 IPython 内核 + 同一有头浏览器 |
+| 并发 | 先完成 PubMed 再进 3B；**平台之间不并行** |
 
 #### S3.B1 主 Agent · PubMed
 
@@ -323,77 +304,81 @@ python scripts/export.py --input "03-检索结果/检索结果.json" --format cs
 
 CSV 写完 → 汇报 → **S3.9 ⛔**。
 
-#### S3.B3 开启国内平台 → 3B（顺序固定）
+#### S3.B3 开启国内平台 → 3B（串行 · 固定顺序）
 
-只用第 2 步三式。顺序：**两轮风险 → 平台/登录/无头有头 → spawn 子 Agent**。
+只用第 2 步三式。顺序：**两轮风险 → 选平台顺序 → 预检 → 逐平台：登录协议 → 检索 → 列表导出 EndNote → parse**。
 
 ##### 3B.0 有现成 Skill/MCP？
 
-优先调用（传入三式）；**仍须 R0 确认**：平台多选、逐平台登录、无头/有头（能力支持时）；可免爬虫两轮话术。汇报注明「经 Skill/MCP」。无 → 3B.1。
+优先调用（传入三式）；**仍须 R0 确认平台顺序**；可免爬虫两轮话术。产物仍落平台子目录并进 merge。无 → 3B.1。
 
 ##### 3B.1 两轮风险（浏览器路径 · R0 组件优先）
 
-允许组件一次多题或一条回复连答；「取消」→ 关 3B → 汇报 PubMed → S3.9。
+「取消」→ 关 3B → 汇报 PubMed → S3.9。
 
-**第 1 轮（合规）**：浏览器打开知网/万方/维普粘贴第 2 步检索式收题录；仅限个人科研/学习交流，禁止商用与违协议。→ `了解并继续 / 取消`
+**第 1 轮（合规）**：浏览器辅助在知网/万方/维普按第 2 步检索式检索并**列表导出 EndNote**；仅限个人科研/学习交流，禁止商用与违协议。→ `了解并继续 / 取消`
 
-**第 2 轮（成本+运行预告）**：不附带爬虫代码；主 Agent **只预检** playwright/chromium/jupyter 是否可用（**不打开网页**）；子 Agent 在常驻 IPython 内核里**顶层 await + 小步 execute** 驱动 **chromium**（只 launch 一次，禁大脚本；解释器按「宿主自带优先 → 探测过的 PATH → Skill `.venv`」）；缺包装 **Skill 目录 .venv**；Token 大、拟人较慢；默认无头，登录/验证或你要求观看时主 Agent 提示后切有头（约半屏）。→ `了解并继续 / 取消`
+**第 2 轮（成本+运行预告）**：不附带爬虫代码；主 Agent 预检 playwright + **系统 Edge/Chrome 稳定版**（不开网页）；常驻 IPython **顶层 await** 小步执行；**仅是有头**、**必须登录**、**不自动打开官网**（给链接你手动登录）；整轮一个浏览器串行做所选平台；Token/耗时较大。→ `了解并继续 / 取消`
 
-两轮通过且仍开启 → **3B.1c**。
+两轮通过 → **3B.1c**。
 
-##### 3B.1c 平台 / 登录 / 无头有头（必问 · R0）
-
-组件一次收集（或 CLI 文本）：
+##### 3B.1c 平台顺序（必问 · R0）
 
 ```
-A. 平台多选：知网 / 万方 / 维普 / 全部
-B. 运行方式（Playwright）：无头后台静默（推荐） / 有头前台实时显示
-C. 对 A 中每个平台：要登录 / 不登录
-   （要登录 = 主 Agent 先提示你操作，再以有头模式打开独立 Playwright 进程，登录完回「好了」再继续）
+选择平台并给出执行顺序（多选后按序）：
+  知网 / 万方 / 维普  →  例如：知网 → 万方 → 维普
 ```
 
-- 只对 A 勾选平台问 C。  
-- B=无头且 C=要登录 → **仅登录/验证阶段临时有头**，完事恢复无头/退出。  
-- B=有头 → 全程可见，仍按拟人节奏；每子 Agent 仍是独立 Playwright 进程。  
-- 收齐 → 3B.2。
+- 本版 **无「无头」选项**（固定有头）、**无「不登录」选项**（必须登录）。  
+- 收齐顺序 → 3B.2。
 
-##### 3B.2 主 Agent 预检 → 子 Agent 执行（每平台一个 · 独立内核+浏览器）
+##### 3B.2 预检 → 启动浏览器（主 Agent）
 
-**spawn 之前**：主 Agent 完成预检（**只查 playwright/chromium/jupyter 是否可用，不打开任何网页**），把写进每个子 Agent prompt：
+1. 按「3B 浏览器预检」完成探测，记录 **msedge 或 chrome**。  
+2. IPython 第一段：`launch(channel="msedge"|"chrome", headless=False)`，**停在空白页**。  
+3. **禁止 goto 任何平台官网**。
 
-- **解释器绝对路径**（宿主自带，或探测通过的 PATH 真 Python，或 Skill 目录 `.venv\Scripts\python`；**禁止未探测的 Windows Store 别名桩**）；  
-- playwright 版本、chromium **已安装**与否、jupyter 可用、镜像/代理；  
-- **本子 Agent 唯一** `kernel_id`、connection_file 路径、临时 user-data 目录、`kernel_shutdown.flag` 路径。
+##### 3B.3 逐平台循环（主 Agent · for 平台 in 顺序）
 
-子 Agent **禁止**改全局安装/换镜像；缺包只允许主 Agent 事先装进 Skill `.venv`。
+对每个平台：
 
-主 Agent spawn prompt **必须**带齐：
+**（1）登录协议 —— 不自动开官网**
 
-- 项目工作目录、该平台第 2 步检索式全文、限条（如 10）；  
-- 该平台：**是否登录**、**无头/有头**；  
-- **预检结论 + 自己的 kernel_id/venv/flag 路径**；  
-- **整轮只 launch 一次浏览器**、有头=屏幕一半、**IPython 小步 execute（禁大脚本）**、jupyter_client 8.x 连接写法、顶层 await、拟人规则、全文目录、验证码 5 分钟超时、**只清理自己**。
+- 聊天输出该平台**官网超链接**（不代开），例如：  
+  `请在已打开的浏览器中手动打开并登录（校园网/机构/任意方式均可）：https://kns.cnki.net/`  
+- **R0 弹询问框**：「是否已在该浏览器中完成登录？」`[已登录 / 跳过本平台]`  
+- 「已登录」→ 才允许在同一浏览器导航到已登录的检索页。  
+- 「跳过」→ 记跳过，下一平台。  
+- **验证码 / 滑块**：**R0 弹框**「请在浏览器窗口完成验证后点『已完成』」→ 等用户；默认 5 分钟，超时记失败进下一平台；**禁止绕过**。
 
-子 Agent 约定：
+**（2）检索**
 
-1. **浏览器栈**：Playwright + **chromium**，宿主外；禁系统 Chrome/Edge/宿主浏览器；**独占**自己的内核与 user-data。  
-2. **只开一次浏览器**：仅 launch 一次；后续同实例；**禁止反复开浏览器探测**；崩溃才再启一次并汇报。  
-3. **窗口（有头）**：显示器一半（取不到约 `1280×720`）；无头同比例 viewport。  
-4. **有头/无头**：默认 headless；要实时看或登录/验证码 → 主 Agent 先提示 → headed；结束只清自己。  
-5. **常驻解释器实时驱动**：  
-   - `KernelManager.start_kernel()` + **`BlockingKernelClient(connection_file=km.connection_file)`**（8.x 无 `connection_info`）；  
-   - `from playwright.async_api import async_playwright`；**顶层 `await`**，**禁 `asyncio.run`**、**禁 Sync API**；  
-   - 第一段 launch 一次；之后 `execute` 3～10 行小片段复用 `_page`（按当前 DOM）；  
-   - **禁止开篇大脚本**；**禁止**在产品流程里用 bing 等做开页测试。  
-6. **必须检索式检索**：实时找专业/高级/检索式入口 → **原样粘贴**单行式；禁手工拼字段、禁改式。  
-7. **拟人**：随机 2–6s（偶发 8–12s）；翻页 ≥2s；≤10 点击/分；单平台 ≤10–20 页或 ≤200 条（或用户限条）。  
-8. **登录/验证码**：不绕过；主 Agent 已提示后有头完成，默认 5 分钟；超时结束该平台；连续 2 次失败收尾。  
-9. **顺带全文** → `03-检索结果/全文/<平台>/`，DOI/PMID 文件名 + `download_log.txt`；不绕付费墙；第 5 步 `--provide` 含此目录。  
-10. **资源隔离收尾（必做）**：只 `shutdown_kernel` **自己的** connection_file、只 close **自己的** browser；**禁止** `taskkill` 按名杀 python/playwright/chromium、禁止清他人进程；写 `kernel_shutdown.flag` 到**自己的**临时目录；**不得**删除其它子 Agent 目录。  
-11. **禁止**：未探测的 Windows Store 别名桩、宿主浏览器、Sync API、`asyncio.run`、反复 launch、开篇大脚本、私自改全局环境、注入 JS 批量抓、同平台多开、伪造 UA、硬闯验证、共用内核/浏览器、误杀其它子 Agent 进程。  
-12. 产物：`03-检索结果/<平台>/<平台>_题录.csv`。只回报：条数、失败原因、全文篇数、登录与否、有头/无头、chromium、是否仅 launch 一次、是否顶层 await 小步执行、**是否只清理了自己**、进程已退出。
+- 实时找「专业/高级/检索式」入口（位置不固定）→ **原样粘贴**第 2 步该平台单行式 → 执行。  
+- 有日期且未写入式内 → 设日期控件；未定不设。  
+- 拟人：随机 2–6s（偶发 8–12s）；翻页 ≥2s；≤10 点击/分。
 
-##### 3B.3 主 Agent 汇总
+**（3）结果列表 → 导出 EndNote（禁止逐篇点开）**
+
+- **不要**逐条进详情页，**不要**抓取/下载全文。  
+- **结果列表全选**（全选框 / 当前页+全部结果，受用户限条约束）。  
+- 平台自带 **导出 → EndNote**（以下拉实际格式为准，`.enw` / EndNote XML 等）。  
+- 保存到：`03-检索结果/<平台>/<平台>_export.<实际扩展名>`。
+
+**（4）解析入库**
+
+```bash
+python scripts/endnote.py parse \
+  --input "03-检索结果/知网/知网_export.enw" \
+  --out "03-检索结果/知网/知网.json"
+```
+
+（扩展名按实际；parse 嗅探 XML/标签式。）
+
+**（5）本平台收尾**：不关浏览器 → 下一平台；汇报一行（平台、文件、parse 篇数、跳过/失败）。
+
+全部结束 → **关浏览器与内核** → 3B.4。
+
+##### 3B.4 主 Agent 汇总
 
 ```bash
 python scripts/merge.py --input "03-检索结果/知网" "03-检索结果/万方" "03-检索结果/维普" \
@@ -402,13 +387,13 @@ python scripts/merge.py --input "03-检索结果/知网" "03-检索结果/万方
   --dedupe-log "03-检索结果/国内平台去重日志.log"
 ```
 
-只 merge 选中且存在的目录。`papers[].sources` 含平台名（可多值）。
+只 merge 选中且存在的目录。`papers[].sources` 含平台名（可多值）；EndNote 含摘要则初筛可用。
+
+**本版明确不做**：3B 顺带下载全文、`03-检索结果/全文/`、逐篇详情页抓取。**PubMed 全文只在第 5 步复筛**用 `fulltext.py`（用户 provide + Unpaywall）。
 
 #### S3.9 停止
 
-汇报：PubMed 命中/拉取 + 参数来源（指定|不限）、各平台条数与子 Agent 状态、登录、**有头/无头**、顺带全文数、路径、**下一步** → ⛔。
-
----
+汇报：PubMed 命中/拉取 + 参数来源、各平台（顺序/导出文件/parse 篇数/登录与验证码）、汇总去重数、路径、**下一步** → ⛔。
 
 ## 第 4 步 · 初筛 → `04-初筛/`
 
@@ -455,12 +440,12 @@ python scripts/screen.py apply --input "04-初筛/文献池.json" --review "04-�
 
 ```bash
 python scripts/fulltext.py --input "04-初筛/初筛结果.json" --dir "05-复筛" \
-  --provide "03-检索结果/全文" <用户全文路径...> \
+  --provide <用户全文目录或文件> ... \
   --email <真实邮箱> \
   --out "05-复筛/全文清单.csv"
 ```
 
-`--provide` **必须含** `03-检索结果/全文`。Unpaywall 真实邮箱。`%PDF`+≥20KB。长任务后台跑。
+`--provide` 写**用户自备全文**路径（3B 不再产出 `03-检索结果/全文`，该目录可选）。Unpaywall 真实邮箱。`%PDF`+≥20KB。长任务后台跑。**PubMed 全文获取仅在本步执行。**
 
 ### 5.2 判定
 
@@ -531,7 +516,8 @@ python scripts/merge.py --input "04-初筛/初筛结果.json" "03-检索结果/�
 | `import.py` | 单文件→统一 JSON | `--input x.xlsx --format auto --out x.json` |
 | `merge.py` | 多源+去重（平台目录→sources=平台名） | `--input a.json 知网/ --out pool.json --csv pool.csv` |
 | `screen.py` | 审查表 | `prepare --round 1` / `apply --round 2` |
-| `fulltext.py` | 全文索引+Unpaywall | `--provide 03-检索结果/全文 ... --email you@x.com` |
+| `endnote.py` | EndNote 解析/序列化 | `parse --input x.enw --out x.json` / `write --input pool.json --out x.xml` |
+| `fulltext.py` | 全文索引+Unpaywall（**仅第 5 步**） | `--provide 用户全文/ --email you@x.com` |
 | `export.py` | 13 格式导出 | `--format csv\|ris\|gbt7714\|xlsx ...` |
 | `download.py` | PMC OA 下载 | `--input x.json --outdir papers/` |
 | `workflow.py` | 一键 CSV | `--dir <任务目录>` |
@@ -539,7 +525,8 @@ python scripts/merge.py --input "04-初筛/初筛结果.json" "03-检索结果/�
 对齐 NCBI：`--limit` 0=全部；`--batch`≤200；`--retmode medline|xml`；usehistory 默认开；ESearch 页大小固定 20（不问用户）。
 
 **导出**：ris bibtex enxml medline | apa harvard mla chicago ieee vancouver gbt7714 | csv xlsx。  
-`--fields`: title, authors, journal, date, abstract, keywords, mesh, pub_types, volume, issue, pages, pmid, doi, pmc, arxiv, url。
+`--fields`: title, authors, journal, date, abstract, keywords, mesh, pub_types, volume, issue, pages, pmid, doi, pmc, arxiv, url。  
+**EndNote**：`endnote.py parse/write`；`export.py --format enxml` 委托 `endnote.write`。
 
 ## 已知坑
 

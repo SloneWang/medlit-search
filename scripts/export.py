@@ -24,7 +24,7 @@ import sys
 from typing import Any, Callable
 
 # 版本标识（与 SKILL.md 保持一致）
-__version__: str = "1.9"
+__version__: str = "1.10"
 from xml.sax.saxutils import escape as xml_escape
 
 # ---------------------------------------------------------------------------
@@ -674,7 +674,7 @@ def _en_style(text: str) -> str:
 
 
 def write_endnote_xml(papers: list[dict[str, Any]], out: str) -> None:
-    """导出 EndNote XML（.enw 系）格式。
+    """导出 EndNote XML（委托 scripts/endnote.py，保证与 parse 同构）。
 
     参数:
         papers: 论文列表，每篇一个 <record>。
@@ -683,57 +683,9 @@ def write_endnote_xml(papers: list[dict[str, Any]], out: str) -> None:
     返回:
         无。
     """
-    recs: list[str] = []
-    p: dict[str, Any]
-    for p in papers:
-        parts: list[str] = ['  <record>', '    <ref-type name="Journal Article">17</ref-type>']
-        au: list[str] = p.get("authors") or []
-        if au:
-            parts.append("    <contributors><authors>")
-            a: str
-            for a in au:
-                parts.append(f"      <author>{_en_style(a)}</author>")
-            parts.append("    </authors></contributors>")
-        if p.get("title"):
-            parts.append(f"    <titles><title>{_en_style(p['title'])}</title></titles>")
-        if p.get("journal"):
-            parts.append(f"    <periodical><full-title>{_en_style(p['journal'])}</full-title></periodical>")
-        if p.get("abstract"):
-            parts.append(f"    <abstract>{_en_style(p['abstract'])}</abstract>")
-        kws: list[str] = (p.get("keywords") or []) + [m.lstrip("*") for m in (p.get("mesh_terms") or [])]
-        kw: str
-        if kws:
-            parts.append("    <keywords>")
-            for kw in kws:
-                parts.append(f"      <keyword>{_en_style(kw)}</keyword>")
-            parts.append("    </keywords>")
-        if year_of(p) or p.get("date"):
-            parts.append("    <dates>")
-            if year_of(p):
-                parts.append(f"      <year>{_en_style(year_of(p))}</year>")
-            if p.get("date"):
-                parts.append(f"      <pub-dates><date>{_en_style(p['date'])}</date></pub-dates>")
-            parts.append("    </dates>")
-        if p.get("volume"):
-            parts.append(f"    <volume>{_en_style(p['volume'])}</volume>")
-        if p.get("issue"):
-            parts.append(f"    <number>{_en_style(p['issue'])}</number>")
-        if p.get("pages"):
-            parts.append(f"    <pages>{_en_style(page_range(p['pages']))}</pages>")
-        if p.get("doi"):
-            parts.append(f"    <electronic-resource-num>{_en_style(p['doi'])}</electronic-resource-num>")
-        if p.get("url"):
-            parts.append(f"    <urls><related-urls><url>{_en_style(p['url'])}</url></related-urls></urls>")
-        if p.get("pmid"):
-            parts.append(f"    <accession-num>{_en_style(p['pmid'])}</accession-num>")
-        parts.append("  </record>")
-        recs.append("\n".join(parts))
-    doc: str = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        "<xml>\n<records>\n" + "\n".join(recs) + "\n</records>\n</xml>\n"
-    )
-    with open(out, "w", encoding="utf-8", newline="\n") as f:
-        f.write(doc)
+    import endnote as _en  # type: ignore
+
+    _en.write_endnote_xml(papers, out)
 
 
 def write_medline(papers: list[dict[str, Any]], out: str) -> None:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-merge.py — 多来源文献汇总 + 去重（medlit-search v1.9）
+merge.py — 多来源文献汇总 + 去重（medlit-search v1.10）
 
 把任意多个来源合并成一个统一池：
   - PubMed 检索结果（pubmed.py 产出的统一 JSON）
@@ -33,7 +33,7 @@ import time
 from typing import Any
 
 # 版本标识（与 SKILL.md 保持一致）
-__version__: str = "1.9"
+__version__: str = "1.10"
 
 # "import" 是 Python 关键字，不能用普通 import 语句，动态加载同目录的 import.py
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -45,6 +45,7 @@ Paper = dict[str, Any]
 # 递归扫描目录时接受的文献文件扩展名（小写）
 _SCAN_EXTS: tuple[str, ...] = (
     ".json", ".jsonl", ".csv", ".xlsx", ".xlsm", ".ris", ".bib", ".bibtex", ".txt", ".medline", ".nbib",
+    ".enw", ".enx", ".xml",
 )
 
 # 文本读取编码尝试顺序：优先带 BOM 的 UTF-8，兼容中文数据库常见的 GBK 系列

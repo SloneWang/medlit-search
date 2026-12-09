@@ -7,7 +7,7 @@
 
 检索流程移植自作者的桌面文献检索工具 **SciSearch**（C#/F#），并对其中解析与 API 语义问题做了修正。
 
-**v1.9**：国内平台（知网/万方/维普）高级检索可选通道——**R0 交互式组件确认**优先；Skill/MCP 优先，否则两轮风险确认后由子 Agent 以 **IPython 常驻解释器 + Playwright chromium** 拟人操作（本 Skill 不附带爬虫代码）；结果按平台子目录落盘，汇总含多平台 `sources`。此前 v1.8 含每步 md→docx 与研究报告。
+**v1.10**：国内平台 3B 改为**主 Agent 串行**（无子 Agent）——系统 **Edge/Chrome 稳定版有头必登**、不自动开官网（给链接等登录/验证码弹框）、结果**列表全选导出 EndNote**（`endnote.py` 解析入库），不再逐篇点开或 3B 抓全文。此前 v1.9 含 R0 交互与 Playwright/IPython 运行时。
 
 ## 功能与亮点
 
@@ -35,7 +35,7 @@
 - **文本编码**：写出的 md/txt/json/csv/log 一律 UTF-8 无 BOM + LF；
 - **每步 md→docx**、**研究报告**（第 5 步后生成，复筛/重跑后优化）。
 
-**3B 国内平台（可选）**：两轮风险确认 → 平台多选 / 逐平台登录 / 无头或有头 → 每平台一个子 Agent；解释器「宿主自带 → 探测过的 PATH → Skill 目录 `.venv`」；Playwright **chromium** 只 launch 一次、IPython 内核小步 execute；缺包装 `.venv`（大陆默认阿里云镜像，用户代理优先）。
+**3B 国内平台（可选）**：两轮风险确认 → **按序串行**（主 Agent，无子 Agent）→ 每平台：输出官网链接由用户登录（**R0 弹框等已登录**，验证码同样弹框）→ 粘贴检索式 → **列表全选导出 EndNote** → `endnote.py parse` → merge；系统 **Edge→Chrome 稳定版有头**、必须登录、不自动开官网；解释器「宿主自带 → 探测 PATH → Skill `.venv`」。
 
 **脚本能力**：`pubmed.py` 检索/MeSH 校验 · `import.py` 多格式导入 · `merge.py` 多源去重 · `screen.py` 审查表 · `fulltext.py` 全文准备 · `export.py` 13 种导出 · `download.py` PMC OA 下载。
 
@@ -253,11 +253,11 @@
 
 ## 安装
 
-**从 `v1.9` 稳定标签安装**（`main` 为开发分支）：
+**从 `v1.10` 稳定标签安装**（`main` 为开发分支）：
 
 ```bash
 # 通用：克隆到你的 Agent 技能目录
-git clone -b v1.9 https://github.com/SloneWang/medlit-search.git <skills目录>/medlit-search
+git clone -b v1.10 https://github.com/SloneWang/medlit-search.git <skills目录>/medlit-search
 
 # 常见 Agent 路径示例
 # MiMo Desktop / MiMoCode:  ~/.config/mimocode/skills/medlit-search
@@ -270,10 +270,9 @@ git clone -b v1.9 https://github.com/SloneWang/medlit-search.git <skills目录>/
 # 基础（PubMed 等）
 pip install -r requirements.txt          # aiohttp + openpyxl
 
-# 可选：国内平台 3B（主 Agent 预检；默认 chromium + IPython 常驻）
+# 可选：国内平台 3B（预检系统 Edge/Chrome，不下载 Playwright 浏览器）
 pip install playwright jupyter_client ipykernel
-playwright install chromium
-# 缺依赖时更推荐：python -m venv .venv 后用 .venv 装入本目录
+# 无需 playwright install；缺依赖推荐 python -m venv .venv 后装入本目录
 ```
 
 网络：大陆默认阿里云/npmmirror 镜像；用户指定代理则以用户为准（见 SKILL「网络与镜像」）。
@@ -312,7 +311,7 @@ python scripts/export.py --input "04-初筛/初筛结果.json" --format gbt7714 
 
 ```
 medlit-search/
-├── SKILL.md                  # Agent 技能定义（六步逐步中断流程，v1.9）
+├── SKILL.md                  # Agent 技能定义（六步逐步中断流程，v1.10）
 ├── README.md                 # 本文件（含流程图）
 ├── requirements.txt          # aiohttp、openpyxl（+ 可选 playwright/jupyter 注释）
 ├── scripts/
@@ -323,7 +322,8 @@ medlit-search/
 │   ├── fulltext.py           # 全文准备：用户索引 + Unpaywall OA（aiohttp 异步）
 │   ├── export.py             # 13 种格式导出
 │   ├── download.py           # PMC OA 原文下载（aiohttp 异步）
-│   └── workflow.py           # 一键导出 all/screening/selected CSV
+│   ├── workflow.py           # 一键导出 all/screening/selected CSV
+│   └── endnote.py            # EndNote 解析/序列化（parse/write）
 ├── references/
 │   ├── medline_fields.md     # MEDLINE 字段速查
 │   ├── mesh_strategy.md      # MeSH 检索策略构造规则
@@ -340,7 +340,8 @@ medlit-search/
 - Python ≥ 3.10
 - **`aiohttp`**：全部 HTTP（PubMed / MeSH / Unpaywall / PMC OA）
 - **`openpyxl`**：XLSX 导出
-- **可选 3B**：`playwright`（chromium）+ `jupyter_client`/`ipykernel`（常驻 IPython 小步驱动）
+- **可选 3B**：`playwright`（**系统 Edge/Chrome 稳定版**，不装 Playwright 浏览器）+ `jupyter_client`/`ipykernel`（常驻 IPython）
+- **EndNote**：`scripts/endnote.py` parse/write；import/merge 支持 `.enw/.xml`
 - 其余标准库；类型注解 + 中文 docstring
 - IO：`asyncio`（`AsyncRateLimiter` 3/10 rps、`Semaphore` 限并发）
 
@@ -349,7 +350,8 @@ medlit-search/
 | 版本 | 说明 |
 |---|---|
 | `main` | 开发分支 |
-| `v1.9` | **当前开发版**：3B 国内平台可选、R0 交互确认、Playwright chromium + IPython 常驻、平台子目录与 `sources` |
+| `v1.10` | **当前开发版**：3B 串行无子 Agent、系统 Edge/Chrome 有头必登、列表导出 EndNote、`endnote.py` 解析/序列化 |
+| `v1.9` | 3B 国内平台可选、R0 交互确认、Playwright chromium + IPython、平台子目录 `sources` |
 | `v1.8` | 每步 md→docx、研究报告 md+docx 与复筛迭代优化 |
 | `v1.7` | 跨 Agent 通用化、aiohttp、复筛强制读全文；已锁定 |
 | `v1.6` | 强制参数确认、中文分步文件夹、`_revN`、IO 协程化；已锁定 |
@@ -358,16 +360,23 @@ medlit-search/
 
 ## 更新日志
 
+### v1.10（2026-12-03）
+
+- **3B 串行、无子 Agent**：主 Agent 按用户给定顺序**一个平台一个平台**做，同一 IPython 内核 + 同一浏览器。
+- **系统浏览器**：优先 **Edge**，其次 **Chrome 稳定版**（Win/Linux/macOS 同序）；禁 Playwright 自带 chromium/测试版、firefox、webkit；`channel="msedge"|"chrome"`，**`headless=False` 固定（无无头）**；**必须登录**。
+- **登录协议**：launch 后停空白页，**禁止自动开官网**；聊天输出官网超链接，用户自行打开登录（含校园网等）；**R0 弹框等「已登录」**；**验证码/滑块同样弹框等用户完成**（默认 5 分钟），禁止绕过。
+- **列表导出 EndNote**：结果页**全选 → 导出 EndNote**（扩展名以平台实际为准）→ `03-检索结果/<平台>/<平台>_export.*`；**禁止逐篇点详情、禁止 3B 抓全文**。
+- **新增 `scripts/endnote.py`**：`parse`（EndNote XML/标签式 → 统一 JSON，含摘要）/ `write`（JSON → EndNote XML）；`import.py --format endnote`、`merge.py` 支持 `.enw/.xml`；`export.py enxml` 委托 `endnote.write`。
+- **全文**：PubMed 全文**仅第 5 步** `fulltext.py`（用户 provide + Unpaywall）；取消 `03-检索结果/全文`。
+- 版本对齐 v1.10。
+
 ### v1.9（2026-12-03）
 
-- **国内平台检索（3B）**：知网/万方/维普可选；Skill/MCP 优先；否则两轮风险确认 → 平台多选 / 逐平台登录 / **无头|有头** → 每平台一个子 Agent；只粘贴第 2 步检索式；入口实时定位；顺带全文存 `03-检索结果/全文/<平台>/`。
-- **R0 交互优先**：不明确项一律交互式组件（跨宿主：MiMo/WorkBuddy/表单/快捷回复）；CLI 才文本预设 A–D；预设含「不使用预设，逐条确认」（仍组件逐题）。
-- **运行时**：宿主自带优先 → 探测过的 PATH（Windows 防 Store 桩，Store 已装可用）→ Skill 目录 `.venv`；缺包装 `.venv`；大陆默认阿里云镜像，用户代理优先。
-- **爬虫执行**：主 Agent 预检 playwright/chromium/jupyter（**只查不打开网页**）；子 Agent **IPython 常驻内核** + `async_playwright` **顶层 await**（jupyter_client 8.x 用 `connection_file`）；**chromium 只 launch 一次**、小步 execute、禁开篇大脚本；有头约半屏；**资源隔离**只清自己。
-- **第 2 步**：`mesh_strategy.md`「中文平台专业检索语法」，禁止臆造。
-- **编码**：文本产物 UTF-8 无 BOM + LF。
-- **可选参数**：日期/篇数/语言第 1 步不问，第 3 步交互确认，未给不限。
-- **产物**：平台子目录 + `国内平台汇总`（`sources` 可多值）。
+- **国内平台检索（3B）**：知网/万方/维普可选；Skill/MCP 优先；两轮风险确认；只粘贴第 2 步检索式；入口实时定位。
+- **R0 交互优先**：组件优先，CLI 文本预设 A–D；含「不使用预设，逐条确认」。
+- **运行时**：宿主自带 → 探测 PATH（防 Store 桩）→ Skill `.venv`；大陆阿里云镜像。
+- **爬虫执行**：IPython 常驻 + `async_playwright` 顶层 await；子 Agent 独立资源；有头约半屏。
+- **第 2 步**：中文平台专业检索语法；**编码** UTF-8 无 BOM + LF；可选参数第 3 步确认、未给不限。
 - 版本对齐 v1.9（2026-12-03）。
 
 ### v1.8（2026-11-19）

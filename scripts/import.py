@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-import.py — 将外部文献列表导入为 skill 统一 JSON（medlit-search v1.9）
+import.py — 将外部文献列表导入为 skill 统一 JSON（medlit-search v1.10）
 
 支持格式（--format）：
   - ris     : RIS（Zotero / EndNote / NoteExpress 通用导出）
@@ -10,6 +10,7 @@ import.py — 将外部文献列表导入为 skill 统一 JSON（medlit-search v
   - json    : 本 skill 统一 JSON（papers / included / results），或论文 dict 数组
   - csv     : CNKI / 万方 / 维普 / Scopus / WoS 导出的表格（自动兼容 GBK）
   - xlsx    : 同上表格的 Excel 版本（需要 openpyxl）
+  - endnote : EndNote XML / 标签式（.enw / .xml / 部分 .txt），含摘要
   - auto    : 按扩展名 + 内容嗅探自动识别（默认）
 
 输出 Schema 与 pubmed.py 一致，abstract 等字段会被完整保留，便于：
@@ -31,7 +32,7 @@ import time
 from typing import Any
 
 # 版本标识（与 SKILL.md 保持一致）
-__version__: str = "1.9"
+__version__: str = "1.10"
 
 # 复用 pubmed.py 的 MEDLINE 解析器，避免重复实现
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -404,6 +405,9 @@ _EXT_FORMAT: dict[str, str] = {
     ".txt": "medline",
     ".nbib": "medline",
     ".medline": "medline",
+    ".enw": "endnote",
+    ".enx": "endnote",
+    ".xml": "endnote",
 }
 
 # 文本读取编码尝试顺序：优先带 BOM 的 UTF-8，兼容中文数据库常见的 GBK 系列
@@ -443,8 +447,9 @@ def detect_format(path: str) -> str:
         无法判断时默认返回 "medline"。
     """
     # 回退链第一级：扩展名直接命中映射表即可返回
+    # .txt 可能是 MEDLINE 或 EndNote 标签式，需内容嗅探后再定
     ext: str = os.path.splitext(path)[1].lower()
-    if ext in _EXT_FORMAT:
+    if ext in _EXT_FORMAT and ext not in (".txt",):
         return _EXT_FORMAT[ext]
 
     # 回退链第二级：读取前 8KB 内容做嗅探
@@ -462,12 +467,16 @@ def detect_format(path: str) -> str:
     # BibTeX 的 "@article{" 等条目、MEDLINE 的 "PMID  -" 固定宽 tag
     if sample.startswith("{"):
         return "json"
+    if sample.startswith("<") and ("record" in sample[:4000].lower() or "records" in sample[:4000].lower()):
+        return "endnote"
     if re.search(r"(?m)^\s*TY\s+-\s", sample):
         return "ris"
     if re.search(r"(?i)@\s*(article|inproceedings|incollection|book|misc|phdthesis|mastersthesis)\s*\{", sample):
         return "bibtex"
     if re.search(r"(?m)^(PMID|AU|TI|AB|DP|AID|JT)\s{2}-", sample):
         return "medline"
+    if re.search(r"(?m)^%[TA]\s", sample) or re.search(r"(?m)^%A\s", sample):
+        return "endnote"
 
     # 最后一级启发式：首行含逗号且前 5 行按 CSV 解析的列数一致 → 判定 CSV
     lines: list[str] = sample.splitlines()
@@ -769,6 +778,10 @@ def _load_by_format(path: str, fmt: str) -> list[Paper]:
         return load_json_papers(path)
     if fmt == "xlsx":
         return parse_xlsx(path)
+    if fmt == "endnote":
+        import endnote as _en  # type: ignore
+
+        return _en.parse_endnote(path)
     text: str = _read_text(path)
     if fmt == "ris":
         return parse_ris(text)
@@ -812,7 +825,7 @@ def main(argv: list[str] | None = None) -> int:
         "--format",
         nargs="?",
         default="auto",
-        choices=["ris", "bibtex", "medline", "json", "csv", "xlsx", "auto"],
+        choices=["ris", "bibtex", "medline", "json", "csv", "xlsx", "endnote", "auto"],
         help="输入格式，默认 auto（按扩展名 + 内容自动识别）",
     )
     ap.add_argument("--out", required=True, help="输出 JSON 路径，'-' 输出到 stdout")

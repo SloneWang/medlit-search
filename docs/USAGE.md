@@ -1,6 +1,6 @@
 # 使用文档 · medlit-search
 
-> 适用版本：v1.9 · 数据源：PubMed（NCBI E-utilities）；支持导入 RIS / BibTeX / MEDLINE
+> 适用版本：v1.10 · 数据源：PubMed（NCBI E-utilities）；支持导入 RIS / BibTeX / MEDLINE
 >
 > 用户使用流程与内部执行流程图见 [README.md](../README.md#用户使用流程)。
 
@@ -22,7 +22,7 @@
 **要求**：Python ≥ 3.10（3.13 已验证）。
 
 ```bash
-git clone -b v1.9 https://github.com/SloneWang/medlit-search.git
+git clone -b v1.10 https://github.com/SloneWang/medlit-search.git
 cd medlit-search
 # 推荐：Skill 目录内虚拟环境
 python -m venv .venv
@@ -161,6 +161,20 @@ python scripts/import.py --input pubmed.txt --format medline --out results.json
 导入后的 `results.json` 与 `pubmed.py search` 输出 Schema 完全一致，`abstract` 字段会被完整保留，可直接喂给 `screen.py` / `export.py` / `download.py`。
 
 ---
+
+## 3b. endnote.py：EndNote 解析 / 序列化（v1.10）
+
+`ash
+# 平台导出的 EndNote → 统一 JSON（含摘要）
+python scripts/endnote.py parse --input 知网_export.enw --out 知网.json
+
+# 统一 JSON → EndNote XML
+python scripts/endnote.py write --input pool.json --out out.xml
+`
+
+- parse 自动嗅探 EndNote XML（<record>/<style>）与标签式（%A %T %X…）。  
+- import.py --format endnote 与扩展名 .enw/.enx/.xml 同源；merge.py 目录扫描含这些扩展名。  
+- export.py --format enxml 委托 endnote.write。
 
 ## 4. screen.py：基于摘要关键词的初筛/复筛
 
